@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>時間計算機 — 2つの時刻の差を計算</title>
+  <meta name="description" content="開始時刻と終了時刻から経過時間をリアルタイムに計算するシンプルな時間計算機。クリップボードからの貼り付け、日またぎ、秒単位、休憩差し引き、履歴集計に対応。" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0f1216" media="(prefers-color-scheme: dark)" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="時間計算機" />
+  <style>
+    :root {
+      --bg: #f8f9fb;
+      --card: #ffffff;
+      --surface: #f2f4f7;
+      --border: #e2e6ec;
+      --divider: #edf0f4;
+      --fg: #111827;
+      --muted: #64748b;
+      --placeholder: #94a3b8;
+      --primary: #0f766e;
+      --primary-hover: #0d6660;
+      --primary-fg: #ffffff;
+      --link: #0f766e;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #dc2626;
+      --radius-lg: 14px;
+      --radius-md: 9px;
+      --radius-sm: 6px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.03);
+      color-scheme: light;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1216;
+        --card: #161b22;
+        --surface: #1d232c;
+        --border: #2a323e;
+        --divider: #222934;
+        --fg: #f1f5f9;
+        --muted: #94a3b8;
+        --placeholder: #64748b;
+        --primary: #14b8a6;
+        --primary-hover: #2dd4bf;
+        --primary-fg: #042f2e;
+        --link: #2dd4bf;
+        --success: #4ade80;
+        --warning: #f59e0b;
+        --error: #f87171;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+        color-scheme: dark;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .container {
+      max-width: 672px;
+      margin: 0 auto;
+      padding: 28px 16px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .container {
+        padding: 40px 24px 64px;
+        gap: 24px;
+      }
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 1.4rem;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .header p {
+      margin: 4px 0 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .header-toggles {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.8rem;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s ease;
+    }
+
+    .toggle-label:hover {
+      color: var(--fg);
+    }
+
+    .toggle-label input[type="checkbox"] {
+      accent-color: var(--primary);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    /* Card */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .card {
+        padding: 24px;
+        gap: 24px;
+      }
+    }
+
+    /* Time Inputs */
+    .time-section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .time-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      align-items: end;
+      gap: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .time-grid {
+        grid-template-columns: 1fr auto 1fr;
+        gap: 16px;
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .field-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .field-label {
+      font-size: 0.8rem;
+      font-weight: 550;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--surface);
+      color: var(--fg);
+      font-size: 0.72rem;
+      font-weight: 500;
+    }
+
+    .badge.hidden,
+    .hidden {
+      display: none !important;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      font-size: 0.78rem;
+      color: var(--link);
+      cursor: pointer;
+    }
+
+    .link-btn.muted {
+      color: var(--muted);
+    }
+
+    .link-btn.muted:hover {
+      color: var(--fg);
+    }
+
+    .link-btn:hover {
+      text-decoration: underline;
+    }
+
+    .time-input {
+      width: 100%;
+      padding: 10px 14px;
+      font-size: 1.2rem;
+      font-weight: 550;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+      color: var(--fg);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .time-input::placeholder {
+      color: var(--placeholder);
+    }
+
+    .time-input.invalid {
+      border-color: var(--error);
+    }
+
+    .time-input.paste-flash {
+      animation: flashBorder 0.6s ease;
+    }
+
+    @keyframes flashBorder {
+      0% { box-shadow: 0 0 0 3px var(--success); border-color: var(--success); }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+
+    .time-input:focus,
+    input[type="number"]:focus,
+    .memo-input:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+
+    .input-feedback {
+      margin: 0;
+      font-size: 0.76rem;
+      color: var(--muted);
+      min-height: 1.15em;
+    }
+
+    .input-feedback.success {
+      color: var(--success);
+    }
+
+    .input-feedback.warn {
+      color: var(--warning);
+    }
+
+    .input-feedback.error {
+      color: var(--error);
+    }
+
+    .swap-wrap {
+      display: flex;
+      justify-content: center;
+    }
+
+    @media (min-width: 640px) {
+      .swap-wrap {
+        padding-bottom: 5px;
+      }
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 550;
+      border-radius: var(--radius-md);
+      padding: 8px 13px;
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.1s ease, background-color 0.15s ease;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--fg);
+      border: 1px solid var(--border);
+    }
+
+    .btn-secondary:hover {
+      opacity: 0.85;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border: 1px solid transparent;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-hover);
+    }
+
+    .swap-text {
+      display: inline;
+    }
+
+    .icon-h {
+      display: none;
+    }
+
+    @media (min-width: 640px) {
+      .swap-text,
+      .icon-v {
+        display: none;
+      }
+      .icon-h {
+        display: block;
+      }
+      #swap-btn {
+        padding: 10px;
+      }
+    }
+
+    /* Break Row */
+    .break-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 16px;
+      border-top: 1px solid var(--divider);
+    }
+
+    .break-input-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .break-input-group input[type="number"] {
+      width: 76px;
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--fg);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      outline: none;
+    }
+
+    .preset-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preset-btn {
+      padding: 5px 10px;
+      font: inherit;
+      font-size: 0.76rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--muted);
+      cursor: pointer;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      color: var(--fg);
+    }
+
+    .preset-btn.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+
+    /* Result Section */
+    .result-block {
+      padding-top: 20px;
+      border-top: 1px solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .result-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .result-head-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .format-picker {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .format-select {
+      padding: 4px 8px;
+      font: inherit;
+      font-size: 0.76rem;
+      color: var(--fg);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      outline: none;
+    }
+
+    .format-select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+    }
+
+    .result-label {
+      font-size: 0.8rem;
+      font-weight: 550;
+      color: var(--muted);
+    }
+
+    .result-primary {
+      font-size: 2rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    @media (min-width: 640px) {
+      .result-primary {
+        font-size: 2.35rem;
+      }
+    }
+
+    .result-note {
+      margin: 6px 0 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .result-note.warn {
+      color: var(--warning);
+    }
+
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-outline {
+      background: var(--bg);
+      color: var(--fg);
+      border: 1px solid var(--border);
+    }
+
+    .btn-outline:hover {
+      background: var(--surface);
+    }
+
+    /* Metrics */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    @media (min-width: 640px) {
+      .metrics-grid {
+        gap: 12px;
+      }
+    }
+
+    .metric-box {
+      background: var(--bg);
+      border: 1px solid var(--divider);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    .metric-label {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .metric-val {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Timeline */
+    .timeline-block {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 4px;
+    }
+
+    .timeline-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .timeline-svg {
+      width: 100%;
+      height: 44px;
+      display: block;
+    }
+
+    /* History */
+    .history-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .history-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .history-title-wrap h2 {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+
+    .history-count {
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .history-summary-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.85rem;
+    }
+
+    .history-total-label {
+      color: var(--muted);
+      margin-right: 4px;
+    }
+
+    .history-total-val {
+      font-weight: 600;
+    }
+
+    .danger-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      font-size: 0.78rem;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .danger-link:hover {
+      color: var(--error);
+    }
+
+    .memo-input {
+      width: 100%;
+      padding: 9px 12px;
+      font: inherit;
+      font-size: 0.85rem;
+      color: var(--fg);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      outline: none;
+    }
+
+    .memo-input::placeholder {
+      color: var(--placeholder);
+    }
+
+    .history-empty {
+      padding: 24px 12px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-md);
+    }
+
+    .history-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .history-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .history-item-load {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      border: none;
+      padding: 0;
+      text-align: left;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .history-item-load:hover {
+      opacity: 0.78;
+    }
+
+    .history-item-range {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.86rem;
+      font-weight: 550;
+    }
+
+    .history-item-break {
+      font-size: 0.76rem;
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    .history-item-memo {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-item-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .history-item-dur {
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1>時間計算機</h1>
+        <p>2つの時刻を入力・貼り付けすると、その差をリアルタイムで計算します</p>
+      </div>
+      <div class="header-toggles">
+        <label class="toggle-label">
+          <input id="include-seconds" type="checkbox" />
+          <span>秒を含める</span>
+        </label>
+        <label class="toggle-label">
+          <input id="overnight-mode" type="checkbox" checked />
+          <span>日またぎ対応</span>
+        </label>
+      </div>
+    </header>
+
+    <section aria-label="時刻入力と計算結果" class="card">
+      <div class="time-section">
+        <div class="time-grid">
+          <div class="field">
+            <div class="field-header">
+              <label for="start-time" class="field-label">開始時刻</label>
+              <div class="field-actions">
+                <button id="start-paste-btn" type="button" class="link-btn">貼り付け</button>
+                <button id="start-now-btn" type="button" class="link-btn muted">現在時刻</button>
+              </div>
+            </div>
+            <input
+              id="start-time"
+              class="time-input"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="09:00"
+              value="09:00"
+              aria-describedby="time-input-feedback"
+            />
+          </div>
+
+          <div class="swap-wrap">
+            <button
+              id="swap-btn"
+              type="button"
+              class="btn btn-secondary"
+              title="開始時刻と終了時刻を入れ替え"
+              aria-label="開始時刻と終了時刻を入れ替え"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path class="icon-v" d="M7 16V4m0 0L3 8m4-4l4 4" />
+                <path class="icon-v" d="M17 8v12m0 0l4-4m-4 4l-4-4" />
+                <path class="icon-h" d="M8 7h12m0 0l-4-4m4 4l-4 4" />
+                <path class="icon-h" d="M16 17H4m0 0l4 4m-4-4l4-4" />
+              </svg>
+              <span class="swap-text">入れ替え</span>
+            </button>
+          </div>
+
+          <div class="field">
+            <div class="field-header">
+              <label for="end-time" class="field-label">
+                終了時刻
+                <span id="next-day-badge" class="badge hidden">翌日</span>
+              </label>
+              <div class="field-actions">
+                <button id="end-paste-btn" type="button" class="link-btn">貼り付け</button>
+                <button id="end-now-btn" type="button" class="link-btn muted">現在時刻</button>
+              </div>
+            </div>
+            <input
+              id="end-time"
+              class="time-input"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="18:00"
+              value="18:00"
+              aria-describedby="time-input-feedback"
+            />
+          </div>
+        </div>
+        <p id="time-input-feedback" class="input-feedback">
+          「07:23」「0723」「07:23 〜 18:00」などをそのまま Ctrl+V / ⌘V で貼り付けできます（↑↓キーで1分増減）
+        </p>
+      </div>
+
+      <div class="break-row">
+        <div class="break-input-group">
+          <label for="break-minutes">休憩を差し引く</label>
+          <input id="break-minutes" type="number" min="0" max="1440" step="1" value="0" />
+          <span>分</span>
+        </div>
+        <div class="preset-group" role="group" aria-label="休憩時間のプリセット">
+          <button type="button" data-break="0" class="preset-btn">なし</button>
+          <button type="button" data-break="15" class="preset-btn">15分</button>
+          <button type="button" data-break="30" class="preset-btn">30分</button>
+          <button type="button" data-break="45" class="preset-btn">45分</button>
+          <button type="button" data-break="60" class="preset-btn">60分</button>
+        </div>
+      </div>
+
+      <div class="result-block">
+        <div class="result-head-row">
+          <div id="result-label" class="result-label">経過時間</div>
+          <label class="format-picker">
+            <span>表示・コピー形式</span>
+            <select id="result-format" class="format-select" aria-label="結果の表示・コピー形式">
+              <option value="jp-short" selected>1時間5分（ゼロ埋めなし）</option>
+              <option value="jp-padded">1時間 05分（ゼロ埋めあり）</option>
+              <option value="colon">1:05（コロン表記）</option>
+              <option value="decimal">1.08時間（小数）</option>
+              <option value="minutes">65分（分のみ）</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="result-top">
+          <div>
+            <div id="result-primary" class="result-primary tabular-nums">9時間0分</div>
+            <p id="result-note" class="result-note hidden"></p>
+          </div>
+          <div class="action-row">
+            <button id="copy-btn" type="button" class="btn btn-primary">
+              <span id="copy-btn-label">結果をコピー</span>
+            </button>
+            <button id="copy-detail-btn" type="button" class="btn btn-secondary">
+              <span id="copy-detail-btn-label">詳細コピー</span>
+            </button>
+            <button id="save-history-btn" type="button" class="btn btn-outline">履歴に追加</button>
+          </div>
+        </div>
+
+        <div id="copy-fallback-box" class="hidden" style="display:flex;align-items:center;gap:8px;border-radius:var(--radius-md);background:var(--bg);border:1px solid var(--border);padding:8px 12px;">
+          <input
+            id="copy-fallback-input"
+            type="text"
+            readonly
+            aria-label="コピー用テキスト"
+            class="tabular-nums"
+            style="flex:1;min-width:0;background:transparent;border:none;outline:none;font:inherit;font-size:0.8rem;color:var(--fg);"
+          />
+          <button
+            id="copy-fallback-close"
+            type="button"
+            class="link-btn muted"
+            style="flex-shrink:0;"
+          >
+            閉じる
+          </button>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <div class="metric-label">小数時間</div>
+            <div id="metric-decimal" class="metric-val tabular-nums">9.00 時間</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">合計分数</div>
+            <div id="metric-minutes" class="metric-val tabular-nums">540 分</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">合計秒数</div>
+            <div id="metric-seconds" class="metric-val tabular-nums">32,400 秒</div>
+          </div>
+        </div>
+
+        <div class="timeline-block">
+          <div class="timeline-header">
+            <span>24時間タイムライン</span>
+            <span id="timeline-range" class="tabular-nums">09:00 〜 18:00</span>
+          </div>
+          <svg id="timeline-svg" viewBox="0 0 600 44" class="timeline-svg" role="img" aria-label="24時間タイムライン上の時間帯">
+            <rect x="8" y="6" width="584" height="14" rx="7" fill="var(--bg)" stroke="var(--border)" stroke-width="1" />
+            <g id="timeline-segments"></g>
+            <g stroke="var(--border)" stroke-width="1">
+              <line x1="8" y1="22" x2="8" y2="26" />
+              <line x1="154" y1="22" x2="154" y2="26" />
+              <line x1="300" y1="22" x2="300" y2="26" />
+              <line x1="446" y1="22" x2="446" y2="26" />
+              <line x1="592" y1="22" x2="592" y2="26" />
+            </g>
+            <g fill="var(--muted)" font-size="12" class="tabular-nums">
+              <text x="8" y="40" text-anchor="start">0:00</text>
+              <text x="154" y="40" text-anchor="middle">6:00</text>
+              <text x="300" y="40" text-anchor="middle">12:00</text>
+              <text x="446" y="40" text-anchor="middle">18:00</text>
+              <text x="592" y="40" text-anchor="end">24:00</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="計算履歴と合計" class="card">
+      <div class="history-header">
+        <div class="history-title-wrap">
+          <h2>計算履歴</h2>
+          <span id="history-count" class="history-count tabular-nums">0件</span>
+        </div>
+        <div class="history-summary-wrap">
+          <div id="history-total-wrap" class="hidden tabular-nums">
+            <span class="history-total-label">合計:</span>
+            <span id="history-total" class="history-total-val">0時間 00分</span>
+          </div>
+          <button id="clear-history-btn" type="button" class="danger-link hidden">すべて削除</button>
+        </div>
+      </div>
+
+      <div>
+        <label for="memo-input" class="sr-only">履歴メモ（任意）</label>
+        <input
+          id="memo-input"
+          type="text"
+          maxlength="40"
+          class="memo-input"
+          placeholder="メモを入力して「履歴に追加」もできます（例: 午前作業、シフトA）"
+        />
+      </div>
+
+      <div id="history-empty" class="history-empty">
+        「履歴に追加」を押すと、ここに計算結果が保存され合計時間が自動集計されます
+      </div>
+      <ul id="history-list" class="history-list hidden" aria-live="polite"></ul>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'time_diff_calc_history_v1';
+      const FORMAT_STORAGE_KEY = 'time_diff_calc_format_v1';
+      const DEFAULT_HINT = '「07:23」「0723」「07:23 〜 18:00」などをそのまま Ctrl+V / ⌘V で貼り付けできます（↑↓キーで1分増減）';
+
+      const startInput = document.getElementById('start-time');
+      const endInput = document.getElementById('end-time');
+      const startPasteBtn = document.getElementById('start-paste-btn');
+      const endPasteBtn = document.getElementById('end-paste-btn');
+      const timeFeedback = document.getElementById('time-input-feedback');
+      const includeSecondsCheckbox = document.getElementById('include-seconds');
+      const overnightCheckbox = document.getElementById('overnight-mode');
+      const breakInput = document.getElementById('break-minutes');
+      const breakPresets = document.querySelectorAll('.preset-btn');
+      const swapBtn = document.getElementById('swap-btn');
+      const startNowBtn = document.getElementById('start-now-btn');
+      const endNowBtn = document.getElementById('end-now-btn');
+      const nextDayBadge = document.getElementById('next-day-badge');
+      const resultLabel = document.getElementById('result-label');
+      const resultFormatSelect = document.getElementById('result-format');
+      const resultPrimary = document.getElementById('result-primary');
+      const resultNote = document.getElementById('result-note');
+      const metricDecimal = document.getElementById('metric-decimal');
+      const metricMinutes = document.getElementById('metric-minutes');
+      const metricSeconds = document.getElementById('metric-seconds');
+      const timelineRange = document.getElementById('timeline-range');
+      const timelineSegments = document.getElementById('timeline-segments');
+      const copyBtn = document.getElementById('copy-btn');
+      const copyBtnLabel = document.getElementById('copy-btn-label');
+      const copyDetailBtn = document.getElementById('copy-detail-btn');
+      const copyDetailBtnLabel = document.getElementById('copy-detail-btn-label');
+      const saveHistoryBtn = document.getElementById('save-history-btn');
+      const memoInput = document.getElementById('memo-input');
+      const historyCount = document.getElementById('history-count');
+      const historyTotalWrap = document.getElementById('history-total-wrap');
+      const historyTotal = document.getElementById('history-total');
+      const clearHistoryBtn = document.getElementById('clear-history-btn');
+      const historyEmpty = document.getElementById('history-empty');
+      const historyList = document.getElementById('history-list');
+
+      const VALID_FORMATS = ['jp-short', 'jp-padded', 'colon', 'decimal', 'minutes'];
+      let history = loadHistory();
+      let latestCalc = null;
+      let feedbackTimer = null;
+
+      try {
+        const savedFormat = localStorage.getItem(FORMAT_STORAGE_KEY);
+        if (savedFormat && VALID_FORMATS.includes(savedFormat)) {
+          resultFormatSelect.value = savedFormat;
+        }
+      } catch {
+        // Ignore storage restrictions
+      }
+
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function persistHistory() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      function pad2(n) {
+        return String(Math.floor(Math.abs(n))).padStart(2, '0');
+      }
+
+      function toHalfWidth(str) {
+        return String(str || '')
+          .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+          .replace(/：/g, ':')
+          .replace(/　/g, ' ')
+          .trim();
+      }
+
+      function buildParsedTime(h, m, s, hasSeconds) {
+        if (!Number.isInteger(h) || !Number.isInteger(m) || !Number.isInteger(s)) return null;
+        if (m < 0 || m > 59 || s < 0 || s > 59) return null;
+        if (h < 0 || h > 24) return null;
+        if (h === 24 && (m !== 0 || s !== 0)) return null;
+        return {
+          h,
+          m,
+          s,
+          hasSeconds: Boolean(hasSeconds),
+          seconds: h * 3600 + m * 60 + s,
+        };
+      }
+
+      function parseFlexibleTime(raw) {
+        const s = toHalfWidth(raw);
+        if (!s) return null;
+
+        const colonMatch = s.match(/^(\d{1,2})\s*(?::|時)\s*(\d{1,2})(?:\s*(?::|分)\s*(\d{1,2})\s*秒?|\s*分)?$/);
+        if (colonMatch) {
+          const hasSec = colonMatch[3] !== undefined;
+          return buildParsedTime(
+            Number(colonMatch[1]),
+            Number(colonMatch[2]),
+            hasSec ? Number(colonMatch[3]) : 0,
+            hasSec
+          );
+        }
+
+        if (/^\d{3,6}$/.test(s)) {
+          if (s.length === 3) {
+            return buildParsedTime(Number(s.slice(0, 1)), Number(s.slice(1, 3)), 0, false);
+          }
+          if (s.length === 4) {
+            return buildParsedTime(Number(s.slice(0, 2)), Number(s.slice(2, 4)), 0, false);
+          }
+          if (s.length === 6) {
+            return buildParsedTime(Number(s.slice(0, 2)), Number(s.slice(2, 4)), Number(s.slice(4, 6)), true);
+          }
+        }
+
+        return null;
+      }
+
+      function extractTimesFromText(raw) {
+        const normalized = toHalfWidth(raw);
+        if (!normalized) return [];
+
+        const exact = parseFlexibleTime(normalized);
+        if (exact) return [exact];
+
+        const regex = /(\d{1,2})\s*(?::|時)\s*(\d{1,2})(?:\s*(?::|分)\s*(\d{1,2})\s*秒?|\s*分)?/g;
+        const found = [];
+        let m;
+        while ((m = regex.exec(normalized)) !== null) {
+          const hasSec = m[3] !== undefined;
+          const parsed = buildParsedTime(
+            Number(m[1]),
+            Number(m[2]),
+            hasSec ? Number(m[3]) : 0,
+            hasSec
+          );
+          if (parsed) found.push(parsed);
+          if (found.length >= 2) break;
+        }
+        if (found.length > 0) return found;
+
+        const parts = normalized.split(/[\s\-~〜–—→\t,/]+/).filter(Boolean);
+        if (parts.length === 2) {
+          const t1 = parseFlexibleTime(parts[0]);
+          const t2 = parseFlexibleTime(parts[1]);
+          if (t1 && t2) return [t1, t2];
+        }
+
+        return [];
+      }
+
+      function formatParsedTime(t, withSeconds) {
+        if (!t) return '';
+        return withSeconds
+          ? `${pad2(t.h)}:${pad2(t.m)}:${pad2(t.s)}`
+          : `${pad2(t.h)}:${pad2(t.m)}`;
+      }
+
+      function formatDuration(totalSeconds, showSeconds, formatOverride) {
+        const fmt = formatOverride || resultFormatSelect.value || 'jp-short';
+        const sign = totalSeconds < 0 ? '-' : '';
+        const abs = Math.abs(Math.round(totalSeconds));
+        const h = Math.floor(abs / 3600);
+        const m = Math.floor((abs % 3600) / 60);
+        const s = abs % 60;
+        const includeSec = showSeconds || s !== 0;
+
+        switch (fmt) {
+          case 'jp-padded':
+            return includeSec
+              ? `${sign}${h}時間 ${pad2(m)}分 ${pad2(s)}秒`
+              : `${sign}${h}時間 ${pad2(m)}分`;
+          case 'colon':
+            return includeSec
+              ? `${sign}${h}:${pad2(m)}:${pad2(s)}`
+              : `${sign}${h}:${pad2(m)}`;
+          case 'decimal':
+            return `${(totalSeconds / 3600).toFixed(2)}時間`;
+          case 'minutes': {
+            const totalMin = totalSeconds / 60;
+            return Number.isInteger(totalMin)
+              ? `${totalMin}分`
+              : `${totalMin.toFixed(1)}分`;
+          }
+          case 'jp-short':
+          default:
+            return includeSec
+              ? `${sign}${h}時間${m}分${s}秒`
+              : `${sign}${h}時間${m}分`;
+        }
+      }
+
+      function buildCopyText(calc, detailed) {
+        const { start, end, isOvernight, breakMin, netSec, withSec, decimalHours } = calc;
+        const formatted = formatDuration(netSec, withSec);
+        if (!detailed) return formatted;
+
+        const range = `${start} 〜 ${end}${isOvernight ? '(翌)' : ''}`;
+        const breakPart = breakMin > 0 ? `（休憩${breakMin}分差引）` : '';
+        const currentFmt = resultFormatSelect.value || 'jp-short';
+        const sub = currentFmt === 'decimal'
+          ? formatDuration(netSec, withSec, 'jp-short')
+          : `${decimalHours.toFixed(2)}時間`;
+        return `${range}${breakPart}: ${formatted}（${sub}）`;
+      }
+
+      function getNowString(withSeconds) {
+        const now = new Date();
+        const hh = pad2(now.getHours());
+        const mm = pad2(now.getMinutes());
+        const ss = pad2(now.getSeconds());
+        return withSeconds ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
+      }
+
+      function showFeedback(message, tone) {
+        if (feedbackTimer) clearTimeout(feedbackTimer);
+        timeFeedback.textContent = message;
+        timeFeedback.className = 'input-feedback' + (tone ? ` ${tone}` : '');
+        if (tone) {
+          feedbackTimer = setTimeout(() => {
+            timeFeedback.textContent = DEFAULT_HINT;
+            timeFeedback.className = 'input-feedback';
+          }, 2600);
+        }
+      }
+
+      function flashInput(input) {
+        input.classList.remove('paste-flash');
+        void input.offsetWidth;
+        input.classList.add('paste-flash');
+      }
+
+      function applyPastedText(targetInput, rawText) {
+        const times = extractTimesFromText(rawText);
+        if (times.length === 0) return false;
+
+        const hasNonZeroSec = times.some((t) => t.hasSeconds && t.s !== 0);
+        if (hasNonZeroSec && !includeSecondsCheckbox.checked) {
+          includeSecondsCheckbox.checked = true;
+          syncSecondsMode(false);
+        }
+        const withSec = includeSecondsCheckbox.checked;
+
+        if (times.length >= 2) {
+          startInput.value = formatParsedTime(times[0], withSec);
+          endInput.value = formatParsedTime(times[1], withSec);
+          flashInput(startInput);
+          flashInput(endInput);
+          calculate();
+          showFeedback(`開始 (${startInput.value}) と終了 (${endInput.value}) をまとめて貼り付けました`, 'success');
+          return true;
+        }
+
+        targetInput.value = formatParsedTime(times[0], withSec);
+        flashInput(targetInput);
+        calculate();
+        const label = targetInput === startInput ? '開始時刻' : '終了時刻';
+        showFeedback(`${label}に ${targetInput.value} を貼り付けました`, 'success');
+        return true;
+      }
+
+      function syncSecondsMode(recalc = true) {
+        const withSec = includeSecondsCheckbox.checked;
+        startInput.placeholder = withSec ? '09:00:00' : '09:00';
+        endInput.placeholder = withSec ? '18:00:00' : '18:00';
+
+        [startInput, endInput].forEach((input) => {
+          const parsed = parseFlexibleTime(input.value);
+          if (parsed) {
+            input.value = formatParsedTime(parsed, withSec);
+          }
+        });
+        if (recalc) calculate();
+      }
+
+      function setInputValidityVisual(input, isValid, isEmpty) {
+        const invalid = !isEmpty && !isValid;
+        input.classList.toggle('invalid', invalid);
+        input.setAttribute('aria-invalid', invalid ? 'true' : 'false');
+      }
+
+      function updatePresetHighlights() {
+        const current = Math.max(0, Number(breakInput.value) || 0);
+        breakPresets.forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.break) === current);
+        });
+      }
+
+      function renderTimeline(startSec, endSec, isOvernight, isNegative) {
+        timelineSegments.innerHTML = '';
+        if (startSec === null || endSec === null) return;
+
+        const DAY = 86400;
+        const trackX = 8;
+        const trackW = 584;
+        const toX = (sec) => trackX + (Math.min(DAY, Math.max(0, sec)) / DAY) * trackW;
+
+        const segments = [];
+        if (isOvernight) {
+          segments.push([startSec, DAY]);
+          segments.push([0, endSec]);
+        } else if (isNegative) {
+          segments.push([endSec, startSec]);
+        } else {
+          segments.push([startSec, endSec]);
+        }
+
+        const fillColor = isNegative ? 'var(--warning)' : 'var(--primary)';
+
+        segments.forEach(([s, e]) => {
+          const x1 = toX(s);
+          const x2 = toX(e);
+          const w = Math.max(2, x2 - x1);
+          const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          rect.setAttribute('x', x1.toFixed(1));
+          rect.setAttribute('y', '6');
+          rect.setAttribute('width', w.toFixed(1));
+          rect.setAttribute('height', '14');
+          rect.setAttribute('rx', w < 6 ? '2' : '7');
+          rect.setAttribute('fill', fillColor);
+          rect.setAttribute('opacity', '0.9');
+          timelineSegments.appendChild(rect);
+        });
+      }
+
+      function calculate() {
+        const withSec = includeSecondsCheckbox.checked;
+        const overnightEnabled = overnightCheckbox.checked;
+        const startParsed = parseFlexibleTime(startInput.value);
+        const endParsed = parseFlexibleTime(endInput.value);
+        const breakMin = Math.max(0, Math.floor(Number(breakInput.value) || 0));
+        const breakSec = breakMin * 60;
+
+        setInputValidityVisual(startInput, Boolean(startParsed), startInput.value.trim() === '');
+        setInputValidityVisual(endInput, Boolean(endParsed), endInput.value.trim() === '');
+        updatePresetHighlights();
+
+        if (!startParsed || !endParsed) {
+          latestCalc = null;
+          nextDayBadge.classList.add('hidden');
+          resultPrimary.textContent = withSec ? '--時間 --分 --秒' : '--時間 --分';
+          metricDecimal.textContent = '-- 時間';
+          metricMinutes.textContent = '-- 分';
+          metricSeconds.textContent = '-- 秒';
+          resultNote.classList.add('hidden');
+          timelineRange.textContent = '--:-- 〜 --:--';
+          timelineSegments.innerHTML = '';
+          return;
+        }
+
+        const startSec = startParsed.seconds;
+        const endSec = endParsed.seconds;
+        const showSec = withSec || startParsed.s !== 0 || endParsed.s !== 0;
+
+        let rawDiff = endSec - startSec;
+        let isOvernight = false;
+        let isNegative = false;
+
+        if (rawDiff < 0) {
+          if (overnightEnabled) {
+            rawDiff += 86400;
+            isOvernight = true;
+          } else {
+            isNegative = true;
+          }
+        }
+
+        nextDayBadge.classList.toggle('hidden', !isOvernight);
+
+        let netSec = rawDiff;
+        let clampedByBreak = false;
+
+        if (!isNegative && breakSec > 0) {
+          if (breakSec > rawDiff) {
+            netSec = 0;
+            clampedByBreak = true;
+          } else {
+            netSec = rawDiff - breakSec;
+          }
+        }
+
+        resultLabel.textContent = breakMin > 0 && !isNegative ? '実働時間（休憩差し引き後）' : '経過時間';
+        resultPrimary.textContent = formatDuration(netSec, showSec);
+
+        const decimalHours = netSec / 3600;
+        const totalMinutes = netSec / 60;
+        metricDecimal.textContent = `${decimalHours.toFixed(2)} 時間`;
+        metricMinutes.textContent = Number.isInteger(totalMinutes)
+          ? `${totalMinutes.toLocaleString('ja-JP')} 分`
+          : `${totalMinutes.toFixed(1)} 分`;
+        metricSeconds.textContent = `${Math.round(netSec).toLocaleString('ja-JP')} 秒`;
+
+        const notes = [];
+        if (isOvernight) notes.push('終了時刻が開始時刻より早いため、翌日として計算しています');
+        if (isNegative) notes.push('終了時刻が開始時刻より前です（日またぎ対応オフ）');
+        if (clampedByBreak) {
+          notes.push(`休憩時間（${breakMin}分）が経過時間を超えているため 0 として表示しています`);
+        } else if (breakMin > 0 && !isNegative) {
+          notes.push(`総経過時間 ${formatDuration(rawDiff, showSec)} から休憩 ${breakMin}分 を差し引き済み`);
+        }
+
+        if (notes.length > 0) {
+          resultNote.textContent = notes.join(' / ');
+          resultNote.classList.remove('hidden');
+          resultNote.classList.toggle('warn', clampedByBreak || isNegative);
+        } else {
+          resultNote.classList.add('hidden');
+        }
+
+        const startLabel = formatParsedTime(startParsed, showSec);
+        const endLabel = formatParsedTime(endParsed, showSec);
+        timelineRange.textContent = `${startLabel} 〜 ${endLabel}${isOvernight ? ' (翌)' : ''}`;
+        renderTimeline(startSec, endSec, isOvernight, isNegative);
+
+        latestCalc = {
+          start: startLabel,
+          end: endLabel,
+          withSec: showSec,
+          isOvernight,
+          breakMin: isNegative ? 0 : breakMin,
+          netSec,
+          decimalHours,
+        };
+
+        copyBtn.title = `コピー内容: ${buildCopyText(latestCalc, false)}`;
+        copyDetailBtn.title = `コピー内容: ${buildCopyText(latestCalc, true)}`;
+      }
+
+      function renderHistory() {
+        historyCount.textContent = `${history.length}件`;
+        const hasItems = history.length > 0;
+        historyEmpty.classList.toggle('hidden', hasItems);
+        historyList.classList.toggle('hidden', !hasItems);
+        historyTotalWrap.classList.toggle('hidden', !hasItems);
+        clearHistoryBtn.classList.toggle('hidden', !hasItems);
+
+        if (!hasItems) {
+          historyList.innerHTML = '';
+          return;
+        }
+
+        const totalSec = history.reduce((acc, item) => acc + item.netSec, 0);
+        const anySec = history.some((item) => item.netSec % 60 !== 0);
+        historyTotal.textContent = `${formatDuration(totalSec, anySec)} (${(totalSec / 3600).toFixed(2)}h)`;
+
+        historyList.innerHTML = '';
+        history.forEach((item) => {
+          const li = document.createElement('li');
+          li.className = 'history-item';
+
+          const leftBtn = document.createElement('button');
+          leftBtn.type = 'button';
+          leftBtn.className = 'history-item-load';
+          leftBtn.title = 'クリックしてこの時刻を再読み込み';
+          leftBtn.addEventListener('click', () => {
+            includeSecondsCheckbox.checked = Boolean(item.withSec);
+            syncSecondsMode(false);
+            startInput.value = item.start;
+            endInput.value = item.end;
+            breakInput.value = String(item.breakMin || 0);
+            calculate();
+          });
+
+          const topLine = document.createElement('div');
+          topLine.className = 'history-item-range tabular-nums';
+
+          const rangeSpan = document.createElement('span');
+          rangeSpan.textContent = `${item.start} 〜 ${item.end}${item.isOvernight ? ' (翌)' : ''}`;
+          topLine.appendChild(rangeSpan);
+
+          if (item.breakMin > 0) {
+            const brSpan = document.createElement('span');
+            brSpan.className = 'history-item-break';
+            brSpan.textContent = `休憩 ${item.breakMin}分`;
+            topLine.appendChild(brSpan);
+          }
+
+          leftBtn.appendChild(topLine);
+
+          if (item.memo) {
+            const memoDiv = document.createElement('div');
+            memoDiv.className = 'history-item-memo';
+            memoDiv.textContent = item.memo;
+            leftBtn.appendChild(memoDiv);
+          }
+
+          const rightWrap = document.createElement('div');
+          rightWrap.className = 'history-item-right';
+
+          const durSpan = document.createElement('span');
+          durSpan.className = 'history-item-dur tabular-nums';
+          durSpan.textContent = formatDuration(item.netSec, item.withSec);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.setAttribute('aria-label', '履歴を削除');
+          delBtn.className = 'danger-link';
+          delBtn.textContent = '削除';
+          delBtn.addEventListener('click', () => {
+            history = history.filter((h) => h.id !== item.id);
+            persistHistory();
+            renderHistory();
+          });
+
+          rightWrap.appendChild(durSpan);
+          rightWrap.appendChild(delBtn);
+
+          li.appendChild(leftBtn);
+          li.appendChild(rightWrap);
+          historyList.appendChild(li);
+        });
+      }
+
+      function attachTimeInputHandlers(input) {
+        input.addEventListener('input', calculate);
+
+        input.addEventListener('paste', (e) => {
+          const text = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+          if (!text) return;
+          if (applyPastedText(input, text)) {
+            e.preventDefault();
+          }
+        });
+
+        input.addEventListener('blur', () => {
+          const parsed = parseFlexibleTime(input.value);
+          if (parsed) {
+            if (parsed.hasSeconds && parsed.s !== 0 && !includeSecondsCheckbox.checked) {
+              includeSecondsCheckbox.checked = true;
+              syncSecondsMode(false);
+            }
+            input.value = formatParsedTime(parsed, includeSecondsCheckbox.checked);
+            calculate();
+          }
+        });
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          const parsed = parseFlexibleTime(input.value);
+          if (!parsed) return;
+          e.preventDefault();
+          const stepMin = e.shiftKey ? 10 : 1;
+          const delta = (e.key === 'ArrowUp' ? 1 : -1) * stepMin * 60;
+          const DAY = 86400;
+          const nextSec = ((parsed.seconds + delta) % DAY + DAY) % DAY;
+          const h = Math.floor(nextSec / 3600);
+          const m = Math.floor((nextSec % 3600) / 60);
+          const s = nextSec % 60;
+          input.value = formatParsedTime({ h, m, s }, includeSecondsCheckbox.checked);
+          calculate();
+        });
+      }
+
+      async function handlePasteButton(targetInput) {
+        try {
+          if (!navigator.clipboard || !navigator.clipboard.readText) {
+            throw new Error('Clipboard API unavailable');
+          }
+          const text = await navigator.clipboard.readText();
+          if (!text || !text.trim()) {
+            showFeedback('クリップボードが空です', 'warn');
+            return;
+          }
+          if (!applyPastedText(targetInput, text)) {
+            showFeedback(`時刻として読み取れませんでした（「${text.trim().slice(0, 20)}」）。例: 07:23`, 'error');
+          }
+        } catch {
+          targetInput.focus();
+          targetInput.select();
+          showFeedback('入力欄を選択しました。Ctrl+V / ⌘V でそのまま貼り付けてください', 'warn');
+        }
+      }
+
+      attachTimeInputHandlers(startInput);
+      attachTimeInputHandlers(endInput);
+
+      startPasteBtn.addEventListener('click', () => handlePasteButton(startInput));
+      endPasteBtn.addEventListener('click', () => handlePasteButton(endInput));
+
+      overnightCheckbox.addEventListener('change', calculate);
+      includeSecondsCheckbox.addEventListener('change', () => syncSecondsMode(true));
+      breakInput.addEventListener('input', calculate);
+
+      breakPresets.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          breakInput.value = btn.dataset.break;
+          calculate();
+        });
+      });
+
+      swapBtn.addEventListener('click', () => {
+        const tmp = startInput.value;
+        startInput.value = endInput.value;
+        endInput.value = tmp;
+        calculate();
+      });
+
+      startNowBtn.addEventListener('click', () => {
+        startInput.value = getNowString(includeSecondsCheckbox.checked);
+        calculate();
+      });
+
+      endNowBtn.addEventListener('click', () => {
+        endInput.value = getNowString(includeSecondsCheckbox.checked);
+        calculate();
+      });
+
+      const copyFallbackBox = document.getElementById('copy-fallback-box');
+      const copyFallbackInput = document.getElementById('copy-fallback-input');
+      const copyFallbackClose = document.getElementById('copy-fallback-close');
+      let copyResetTimer = null;
+
+      function copyViaExecCommand(text) {
+        const prevActive = document.activeElement;
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.setAttribute('aria-hidden', 'true');
+        ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '0';
+        ta.style.width = '2em';
+        ta.style.height = '2em';
+        ta.style.padding = '0';
+        ta.style.border = 'none';
+        ta.style.outline = 'none';
+        ta.style.boxShadow = 'none';
+        ta.style.background = 'transparent';
+        ta.style.opacity = '0';
+        ta.style.fontSize = '16px';
+        document.body.appendChild(ta);
+
+        let ok = false;
+        try {
+          ta.focus({ preventScroll: true });
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          ok = document.execCommand('copy');
+        } catch {
+          ok = false;
+        } finally {
+          document.body.removeChild(ta);
+          if (prevActive && typeof prevActive.focus === 'function') {
+            try {
+              prevActive.focus({ preventScroll: true });
+            } catch {
+              // ignore
+            }
+          }
+        }
+        return ok;
+      }
+
+      async function copyTextReliable(text) {
+        let inIframe = false;
+        try {
+          inIframe = window.self !== window.top;
+        } catch {
+          inIframe = true;
+        }
+        const preferSync = inIframe || !window.isSecureContext || !navigator.clipboard || !navigator.clipboard.writeText;
+
+        if (preferSync) {
+          if (copyViaExecCommand(text)) return true;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(text);
+              return true;
+            } catch {
+              return false;
+            }
+          }
+          return false;
+        }
+
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch {
+          return copyViaExecCommand(text);
+        }
+      }
+
+      copyFallbackInput.addEventListener('click', () => {
+        copyFallbackInput.select();
+        copyFallbackInput.setSelectionRange(0, copyFallbackInput.value.length);
+      });
+
+      copyFallbackClose.addEventListener('click', () => {
+        copyFallbackBox.classList.add('hidden');
+      });
+
+      let copyDetailResetTimer = null;
+
+      async function triggerCopy(detailed, labelEl, defaultLabel, getTimer, setTimer) {
+        if (!latestCalc) return;
+        const text = buildCopyText(latestCalc, detailed);
+
+        const prevTimer = getTimer();
+        if (prevTimer) clearTimeout(prevTimer);
+
+        const copied = await copyTextReliable(text);
+        if (copied) {
+          copyFallbackBox.classList.add('hidden');
+          labelEl.textContent = 'コピーしました';
+          setTimer(setTimeout(() => {
+            labelEl.textContent = defaultLabel;
+          }, 1600));
+        } else {
+          copyFallbackInput.value = text;
+          copyFallbackBox.classList.remove('hidden');
+          copyFallbackInput.focus();
+          copyFallbackInput.select();
+          copyFallbackInput.setSelectionRange(0, text.length);
+          labelEl.textContent = '選択しました';
+          setTimer(setTimeout(() => {
+            labelEl.textContent = defaultLabel;
+          }, 2000));
+        }
+      }
+
+      copyBtn.addEventListener('click', () => {
+        triggerCopy(false, copyBtnLabel, '結果をコピー', () => copyResetTimer, (t) => { copyResetTimer = t; });
+      });
+
+      copyDetailBtn.addEventListener('click', () => {
+        triggerCopy(true, copyDetailBtnLabel, '詳細コピー', () => copyDetailResetTimer, (t) => { copyDetailResetTimer = t; });
+      });
+
+      resultFormatSelect.addEventListener('change', () => {
+        try {
+          localStorage.setItem(FORMAT_STORAGE_KEY, resultFormatSelect.value);
+        } catch {
+          // Ignore storage restrictions
+        }
+        copyFallbackBox.classList.add('hidden');
+        calculate();
+        renderHistory();
+      });
+
+      saveHistoryBtn.addEventListener('click', () => {
+        if (!latestCalc) return;
+        const memo = memoInput.value.trim();
+        history.unshift({
+          id: Date.now() + Math.random(),
+          ...latestCalc,
+          memo,
+        });
+        if (history.length > 50) history.pop();
+        memoInput.value = '';
+        persistHistory();
+        renderHistory();
+      });
+
+      memoInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          saveHistoryBtn.click();
+        }
+      });
+
+      clearHistoryBtn.addEventListener('click', () => {
+        history = [];
+        persistHistory();
+        renderHistory();
+      });
+
+      calculate();
+      renderHistory();
+
+      if (
+        'serviceWorker' in navigator &&
+        (window.location.protocol === 'https:' ||
+          window.location.hostname === 'localhost' ||
+          window.location.hostname === '127.0.0.1')
+      ) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+            // Ignore registration failures in restricted environments
+          });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
