@@ -1169,10 +1169,12 @@
         const includeSec = showSeconds || s !== 0;
 
         switch (fmt) {
-          case 'jp-padded':
+          case 'jp-padded': {
+            const hPart = h > 0 ? `${h}時間 ` : '';
             return includeSec
-              ? `${sign}${h}時間 ${pad2(m)}分 ${pad2(s)}秒`
-              : `${sign}${h}時間 ${pad2(m)}分`;
+              ? `${sign}${hPart}${pad2(m)}分 ${pad2(s)}秒`
+              : `${sign}${hPart}${pad2(m)}分`;
+          }
           case 'colon':
             return includeSec
               ? `${sign}${h}:${pad2(m)}:${pad2(s)}`
@@ -1186,10 +1188,12 @@
               : `${totalMin.toFixed(1)}分`;
           }
           case 'jp-short':
-          default:
+          default: {
+            const hPart = h > 0 ? `${h}時間` : '';
             return includeSec
-              ? `${sign}${h}時間${m}分${s}秒`
-              : `${sign}${h}時間${m}分`;
+              ? `${sign}${hPart}${m}分${s}秒`
+              : `${sign}${hPart}${m}分`;
+          }
         }
       }
 
